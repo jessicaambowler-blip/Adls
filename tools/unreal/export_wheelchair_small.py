@@ -1,5 +1,5 @@
 """
-VisADLs – export a lighter copy of the original wheelchair for the web app.
+VisADLs – export lighter copies of the original wheelchairs (powered and manual) for the web app.
 
 The original ElectricWheelchair model is ~80 MB, far too big for a web page. This script makes a
 temporary copy, reduces its triangle count until the exported file is under ~6 MB, exports it as
@@ -15,7 +15,7 @@ import traceback
 
 import unreal
 
-SOURCES = ["/Game/Models/P2_Wheelchair/ElectricWheelchair"]
+SOURCES = ["/Game/Models/P2_Wheelchair/ElectricWheelchair", "/Game/Models/P3_Wheelchair/Active_Wheelchair_lowpoly"]  # found by name if elsewhere
 TEMP_DIR = "/Game/VisADLsExport_Temp"
 TARGET_BYTES = 6 * 1024 * 1024
 STEPS = [0.10, 0.05, 0.025, 0.012, 0.006]  # fraction of triangles kept
