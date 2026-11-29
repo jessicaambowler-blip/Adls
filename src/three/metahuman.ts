@@ -146,6 +146,9 @@ export const buildPerson = async (spec: PersonSpec, base: string, root: THREE.Gr
     m.material = faceMaterials(m, spec.skin);
     person.add(m);
   }
+  // hair, shaped from the scalp of the face mesh
+  const main = faceMeshes.find((m) => m.geometry.groups.length === 7) ?? faceMeshes[0];
+  if (main) for (const h of buildHair(main, hairStyleFor(spec))) person.add(h);
   // A camera anchor on the head whose +z is where the person faces and +y is up. Built in the rest
   // pose (actor at identity), where the MetaHuman faces +z in the app's 3D space.
   let anchor: THREE.Object3D | undefined;
@@ -181,6 +184,11 @@ export const buildPerson = async (spec: PersonSpec, base: string, root: THREE.Gr
 // under a group rotated -90° about X and scaled 0.01, i.e. the app's 3D axes.
 
 import { JOINTS, type Joint, type Pose } from '../activities/poses';
+import { buildHair, type HairStyle } from './hair';
+
+/** Hair for each person: from the original look where known, otherwise a plain style. */
+const hairStyleFor = (spec: PersonSpec): HairStyle =>
+  spec.hair ?? (/carer/i.test(spec.label) ? { colour: '#6b4a30', nape: 11, front: 5, volume: 1.1 } : { colour: '#2b1f18', nape: 15, front: 3.3, volume: 0.7, bun: true });
 
 export interface Retarget {
   idx: Record<string, number>;

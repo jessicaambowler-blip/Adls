@@ -426,6 +426,19 @@ const buildActivityInner = (layout: Layout, settings: ActivitySettings, imported
       const w = toWorld(hf.F1, { x: hf.mirror ? -l.x : l.x, y: l.y, h: 0 });
       return { ...personTravel(T0), x: w.x, y: w.y, z: (tr[2] - (rec.scene.floorZ ?? 0)) * 10 + liftAt(tau(t)) };
     };
+    // Once the hoist has lifted her clear of the seat, the carer pulls the wheelchair back out of the
+    // way (as is usual practice), so her legs don't hang through it while she is moved to the bed:
+    // as far back as the room allows, up to 600 mm.
+    const RETREAT_FROM = 166, RETREAT_TO = 174;
+    const back = (d: number) => add(parked, rotate({ x: 0, y: -d }, parked.heading));
+    let retreat = 0;
+    for (let d = 50; d <= 600; d += 50) { if (blockedAt({ ...back(d), heading: parked.heading }).length) break; retreat = d; }
+    const hoistChair = (t: number): ChairState => {
+      if (t < T0) return chairAt(t);
+      const k = ease((tau(t) - RETREAT_FROM) / (RETREAT_TO - RETREAT_FROM));
+      const p = back(retreat * k);
+      return { x: p.x, y: p.y, heading: parked.heading, wheelTurn: parked.wheelTurn - retreat * k, moving: k > 0 && k < 1 };
+    };
     const phases2: Phase[] = [
       { t: 0, label: 'Drive' },
       { t: T0, label: 'Ready' },
@@ -435,7 +448,7 @@ const buildActivityInner = (layout: Layout, settings: ActivitySettings, imported
     return {
       type, duration: tB + d1 + d2 + d3 + 2, route, phases: phases2, target, problem, side: s > 0 ? 'right' : 'left',
       parking: { x: parked.x, y: parked.y, heading: parked.heading },
-      chair: (t) => (t < T0 ? chairAt(t) : { ...parked, moving: false }),
+      chair: hoistChair,
       person,
       mh: {
         person: (t) => (t < T0 ? { a: seatedLoop(t, hf.mirror), w: 0 } : { a: seatedLoop(T0, hf.mirror), b: clip(t), w: ease((t - T0) / (tB - T0)) }),

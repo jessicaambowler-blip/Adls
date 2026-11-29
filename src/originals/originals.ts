@@ -38,6 +38,8 @@ export interface PersonSpec {
   label: string; body: string; face: string; clothes: string[]; anim: string; animFps: number;
   /** skin colour (placeholder until the original textures are exported) */
   skin?: string;
+  /** hair colour and style (the app makes the hair; the original grooms stay in Unreal) */
+  hair?: { colour: string; nape: number; volume: number; bun?: boolean };
   /** world transform of the person's Body component over time */
   track: Track;
 }

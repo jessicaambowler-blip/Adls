@@ -717,6 +717,15 @@ const CameraRig = ({ layout, built, live }: { layout: Layout; built: BuiltActivi
   const centre = new THREE.Vector3((b.minX + b.maxX) / 2000, 0.5, (b.minY + b.maxY) / 2000);
   const size = Math.max(b.maxX - b.minX, b.maxY - b.minY) / 1000;
 
+  // for scripted screenshots and checks: aim the camera exactly (switches to "Walk")
+  useEffect(() => {
+    (window as unknown as { __visadlsCamera?: unknown }).__visadlsCamera = (pos: [number, number, number], look: [number, number, number]) => {
+      useStore.setState({ camera: 'free' });
+      anim.current = null;
+      setTimeout(() => { camera.position.set(...pos); controls.current?.target.set(...look); controls.current?.update(); wake(); }, 50);
+    };
+  }, [camera]);
+
   useEffect(() => {
     lastPerson.current = null;
     if (follow || preset === 'free') { anim.current = null; return; }
