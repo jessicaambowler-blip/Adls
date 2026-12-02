@@ -1,4 +1,6 @@
 import { Grid, Html, Line, OrbitControls } from '@react-three/drei';
+import { usePlacementCheck } from '../ui/usePlacement';
+import { freePlacement } from '../ui/keys';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { EffectComposer, N8AO, SMAA } from '@react-three/postprocessing';
 import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -350,7 +352,7 @@ const Drag3d = () => {
       const r = gl.domElement.getBoundingClientRect();
       ray.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
       if (!ray.ray.intersectPlane(plane, hit)) return;
-      const g = Math.max(1, useStore.getState().gridMm);
+      const g = freePlacement() ? 1 : Math.max(1, useStore.getState().gridMm);
       const d = drag3d;
       useStore.getState().updateLayout((l) => {
         const it = l.items.find((i) => i.id === d.id);
@@ -367,12 +369,26 @@ const Drag3d = () => {
   return null;
 };
 
-const SelectionBox = ({ item }: { item: Item }) => {
+const FIT_COLOUR = { ok: '#2ea043', tight: '#e08a00', no: '#d32f2f' };
+const SelectionBox = ({ item, layoutKey }: { item: Item; layoutKey: LayoutKey }) => {
   const pts = useMemo(() => {
     const hw = item.w / 2000 + 0.03, hd = item.d / 2000 + 0.03;
     return [[-hw, 0.03, -hd], [hw, 0.03, -hd], [hw, 0.03, hd], [-hw, 0.03, hd], [-hw, 0.03, -hd]] as [number, number, number][];
   }, [item.w, item.d]);
-  return <Line points={pts} color="#ff8a00" lineWidth={3} />;
+  // in the build view the outline shows how well it fits (green / amber / red) and why
+  const layout = useStore((s) => s.project.layouts[layoutKey]);
+  const building = useStore((s) => s.panel === 'room');
+  const fit = usePlacementCheck(building ? layout : undefined, building ? item : undefined);
+  return (
+    <>
+      <Line points={pts} color={fit ? FIT_COLOUR[fit.status] : '#ff8a00'} lineWidth={3} />
+      {fit?.note && (
+        <Html position={[0, Math.max(0.3, ((item.elevation ?? 0) + item.h) / 1000 + 0.15), 0]} center zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
+          <div className={`fit-chip ${fit.status}`}>{fit.note}</div>
+        </Html>
+      )}
+    </>
+  );
 };
 
 /** Things overhead (ceiling fans, a patio roof) hide when looking down from above, like the ceilings. */
@@ -420,7 +436,7 @@ const ItemMesh = ({ item, selected, layoutKey, base = 0, ceiling = 2400 }: { ite
       <group position-y={elevation / 1000}>
         <primitive object={obj} />
       </group>
-      {selected && <SelectionBox item={item} />}
+      {selected && <SelectionBox item={item} layoutKey={layoutKey} />}
     </group>
   );
 };
@@ -461,7 +477,7 @@ const ImportedItem = ({ item, selected, settings }: { item: Item; selected: bool
           <Html center><div className="tag3d">Re-import “{item.label}”</div></Html>
         </mesh>
       )}
-      {selected && <SelectionBox item={item} />}
+      {selected && <SelectionBox item={item} layoutKey={useStore.getState().activeLayout} />}
     </group>
   );
 };

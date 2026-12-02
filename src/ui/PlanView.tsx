@@ -17,6 +17,8 @@ import { askValue } from './dialogs';
 import { toggleLabels } from './Timeline';
 import { planPixels, runDetection } from './detectFlow';
 import { placeAt, previewAt } from './placeFlow';
+import { usePlacementCheck } from './usePlacement';
+import { fillHeld, freePlacement } from './keys';
 import { snapToPlan, type PlanPixels } from '../model/planSnap';
 import type { Item, Layout, LayoutKey, Opening, Vec2, Wall } from '../model/types';
 import { addRoom, addWalls, applyWallDrag, beginWallDrag, moveCorner, snapPoint, splitAtJunctions, splitWall, tidyWalls, type WallDrag } from '../model/walls';
@@ -156,16 +158,37 @@ const LiveChair = ({ layoutKey }: { layoutKey: LayoutKey }) => {
   );
 };
 
+/** Green / amber / red outline (and why) for an item being placed or moved. */
+const FitMark = ({ layout, it, fs, show }: { layout: Layout; it: Item; fs: number; show: 'always' | 'problems' }) => {
+  const r = usePlacementCheck(layout, it);
+  if (!r || (show === 'problems' && r.status === 'ok')) return null;
+  const c = itemCorners(it);
+  const top = c.reduce((a, b) => (b.y < a.y ? b : a));
+  const w = r.note.length * fs * 0.42 + fs;
+  return (
+    <g pointerEvents="none">
+      <polygon points={pts(c)} className={`fit ${r.status}`} />
+      {r.note && (
+        <g transform={`translate(${it.x} ${top.y - fs * 1.1})`}>
+          <rect x={-w / 2} y={-fs * 0.75} width={w} height={fs * 1.3} rx={fs * 0.3} className={`fit-note ${r.status}`} />
+          <text y={fs * 0.15} fontSize={fs * 0.75} textAnchor="middle" className="fit-text">{r.note}</text>
+        </g>
+      )}
+    </g>
+  );
+};
+
 export const PlanView = ({ layoutKey }: { layoutKey: LayoutKey }) => {
   const layout = useStore((s) => s.project.layouts[layoutKey]);
   const selection = useStore((s) => s.selection);
   const rooms = useMemo(() => (layout ? roomsOf(layout) : []), [layout?.walls, layout?.labels]); // eslint-disable-line react-hooks/exhaustive-deps
   const tool = useStore((s) => s.tool);
+  useStore((s) => s.placing); // redraw the preview when it is turned with the keyboard
   const labels = useStore((s) => s.showLabels);
   const gridMm = useStore((s) => s.gridMm);
   const panel = useStore((s) => s.panel);
   // "Align to grid": moving and drawing step in this many mm
-  const snap = (v: number) => Math.round(v / Math.max(1, gridMm)) * Math.max(1, gridMm);
+  const snap = (v: number) => (freePlacement() ? Math.round(v) : Math.round(v / Math.max(1, gridMm)) * Math.max(1, gridMm));
   const settings = useStore((s) => s.project.activity);
   const notes = useStore((s) => s.project.notes);
   const set = useStore((s) => s.set);
@@ -749,6 +772,7 @@ export const PlanView = ({ layoutKey }: { layoutKey: LayoutKey }) => {
               <line
                 x1={w.a.x} y1={w.a.y} x2={w.b.x} y2={w.b.y}
                 className={`wall-hit ${sel ? 'selected' : ''}`}
+                style={{ cursor: tool === 'select' ? (Math.abs(w.b.x - w.a.x) >= Math.abs(w.b.y - w.a.y) ? 'ns-resize' : 'ew-resize') : undefined }}
                 strokeWidth={Math.max(w.thickness, vb.w / 90)}
                 onPointerDown={(e) => {
                   if (tool !== 'select') return;
@@ -803,6 +827,51 @@ export const PlanView = ({ layoutKey }: { layoutKey: LayoutKey }) => {
               <title>Drag this corner. Every wall meeting here follows. (Alt: free angle)</title>
             </rect>
           ));
+        })()}
+
+        {/* pushing / pulling a wall: the rooms either side with their sizes, and how far it has moved */}
+        {drag?.kind === 'wall' && (() => {
+          const w = layout.walls.find((x) => x.id === drag.id);
+          const w0 = drag.d.orig.find((x) => x.id === drag.id);
+          if (!w || !w0) return null;
+          const horiz = Math.abs(w.b.x - w.a.x) >= Math.abs(w.b.y - w.a.y);
+          const pos = horiz ? (w.a.y + w.b.y) / 2 : (w.a.x + w.b.x) / 2;
+          const lo = Math.min(horiz ? w.a.x : w.a.y, horiz ? w.b.x : w.b.y), hi = Math.max(horiz ? w.a.x : w.a.y, horiz ? w.b.x : w.b.y);
+          const moved = Math.round((w.a.x - w0.a.x) * drag.n.x + (w.a.y - w0.a.y) * drag.n.y);
+          const mid = wallPoint(w, wallLength(w) / 2);
+          const side = rooms.filter((r) => {
+            const R = r.rect;
+            const near = horiz ? Math.min(Math.abs(R.y0 - pos), Math.abs(R.y1 - pos)) : Math.min(Math.abs(R.x0 - pos), Math.abs(R.x1 - pos));
+            const overlap = horiz ? Math.min(R.x1, hi) - Math.max(R.x0, lo) : Math.min(R.y1, hi) - Math.max(R.y0, lo);
+            return near < w.thickness / 2 + 40 && overlap > 200;
+          });
+          return (
+            <g pointerEvents="none">
+              {side.map((r) => {
+                // each room's new size, written just on its own side of the wall
+                const R = r.rect, cx = (R.x0 + R.x1) / 2, cy = (R.y0 + R.y1) / 2;
+                const before = horiz ? cy < pos : cx < pos;
+                const off = w.thickness / 2 + fs * 0.6;
+                const tx = horiz ? mid.x : pos + (before ? -off : off), ty = horiz ? pos + (before ? -off : off + fs * 0.8) : mid.y + fs * 2.6;
+                return (
+                  <g key={r.label.id}>
+                    <rect x={R.x0} y={R.y0} width={R.x1 - R.x0} height={R.y1 - R.y0} className="room-live" />
+                    <text x={tx} y={ty} fontSize={fs * 0.85} textAnchor={horiz ? 'middle' : before ? 'end' : 'start'} className="room-live-text">{Math.round(R.x1 - R.x0)} × {Math.round(R.y1 - R.y0)}</text>
+                  </g>
+                );
+              })}
+              <g transform={`translate(${mid.x + drag.n.x * fs * 2.2} ${mid.y + drag.n.y * fs * 2.2})`}>
+                <rect x={-fs * 2.6} y={-fs * 0.8} width={fs * 5.2} height={fs * 1.4} rx={fs * 0.3} className="fit-note ok" style={{ fill: '#1565c0' }} />
+                <text y={fs * 0.2} fontSize={fs * 0.85} textAnchor="middle" className="fit-text">{horiz ? '↕' : '↔'} {Math.abs(moved)} mm</text>
+              </g>
+            </g>
+          );
+        })()}
+
+        {/* how well the selected item fits: always while it is being dragged, otherwise only problems */}
+        {panel === 'room' && selection?.type === 'item' && (() => {
+          const it = layout.items.find((i) => i.id === selection.id);
+          return it ? <FitMark layout={layout} it={it} fs={fs} show={drag?.kind === 'item' ? 'always' : 'problems'} /> : null;
         })()}
 
         {/* clearance dimensions for the selected item */}
@@ -881,12 +950,30 @@ export const PlanView = ({ layoutKey }: { layoutKey: LayoutKey }) => {
         )}
         {tool === 'place' && cursor && (() => {
           const pv = previewAt(layoutKey, cursor);
-          if (pv.item) return <g pointerEvents="none" opacity={0.55} transform={`translate(${pv.item.x} ${pv.item.y}) rotate(${pv.item.rotation})`}><ItemSymbol it={pv.item} fs={fs} /></g>;
+          if (pv.item) return (
+            <>
+              <g pointerEvents="none" opacity={0.55} transform={`translate(${pv.item.x} ${pv.item.y}) rotate(${pv.item.rotation})`}><ItemSymbol it={pv.item} fs={fs} /></g>
+              <FitMark layout={layout} it={{ ...pv.item, id: '__preview' }} fs={fs} show="always" />
+            </>
+          );
           if (pv.opening) {
             const w = layout.walls.find((x) => x.id === pv.opening!.wallId);
             if (!w) return null;
             const a = wallPoint(w, pv.opening.offset - pv.opening.width / 2), b = wallPoint(w, pv.opening.offset + pv.opening.width / 2);
             return <line x1={a.x} y1={a.y} x2={b.x} y2={b.y} className="place-opening" pointerEvents="none" />;
+          }
+          // paint: show what a click would change (a side of a wall, or the room)
+          const pl = useStore.getState().placing;
+          if (pl?.what === 'paint') {
+            const nw = nearestWall(layout, cursor);
+            if (pl.target === 'wall' && !fillHeld() && nw && nw.distance < nw.wall.thickness / 2 + 250) {
+              const n = wallNormal(nw.wall), s = (cursor.x - nw.point.x) * n.x + (cursor.y - nw.point.y) * n.y >= 0 ? 1 : -1;
+              const o = mul(n, s * (nw.wall.thickness / 2 + 30));
+              return <line x1={nw.wall.a.x + o.x} y1={nw.wall.a.y + o.y} x2={nw.wall.b.x + o.x} y2={nw.wall.b.y + o.y} className="paint-face" style={{ stroke: pl.colour }} pointerEvents="none" />;
+            }
+            const r = pl.target === 'floor' && fillHeld() ? null : roomAt(rooms, cursor);
+            if (r) return <rect x={r.rect.x0} y={r.rect.y0} width={r.rect.x1 - r.rect.x0} height={r.rect.y1 - r.rect.y0} className="paint-room" style={{ fill: pl.colour ?? undefined }} pointerEvents="none" />;
+            return null;
           }
           return <circle cx={cursor.x} cy={cursor.y} r={fs * 0.5} className="snap-pt" pointerEvents="none" />;
         })()}
@@ -973,5 +1060,5 @@ export const PlanView = ({ layoutKey }: { layoutKey: LayoutKey }) => {
 const PlaceHint = () => {
   const pl = useStore((s) => s.placing);
   if (!pl) return null;
-  return <>{pl.what === 'opening' ? `Click a wall to add the ${pl.label.toLowerCase()}` : pl.what === 'template' ? 'Click inside the bathroom' : `Click to place · Esc to cancel`}</>;
+  return <>{pl.what === 'opening' ? `Click a wall to add the ${pl.label.toLowerCase()}` : pl.what === 'template' ? 'Click inside the bathroom' : pl.what === 'paint' ? (pl.target === 'wall' ? 'Click a wall to paint that side · Shift-click: whole room · Esc to finish' : 'Click a room for its floor · Shift-click: whole house · Esc to finish') : `Click to place · R or , . to turn · hold Alt to place freely · Esc to cancel`}</>;
 };

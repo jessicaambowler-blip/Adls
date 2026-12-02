@@ -10,6 +10,7 @@ import { PlanView } from './ui/PlanView';
 import { RoomPanel } from './ui/RoomPanel';
 import { Help, Summary } from './ui/Summary';
 import { BuildPalette } from './ui/BuildPalette';
+import { turn } from './ui/keys';
 import { Timeline } from './ui/Timeline';
 import { Dialogs, HOSTED, ask, notify } from './ui/dialogs';
 import { loadOriginal, probeOriginals } from './originals/originals';
@@ -57,6 +58,13 @@ const useKeyboard = () => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) s.redo(); else s.undo(); return; }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); s.redo(); return; }
       if (e.key === ' ') { e.preventDefault(); s.set({ playing: !s.playing, time: !s.playing && s.time >= s.duration ? 0 : s.time }); return; }
+      // rotate: R = 90°, , and . = 15° (Shift: 45°) – the selected item, or what is being placed
+      const spin = e.key === 'r' || e.key === 'R' ? (e.shiftKey ? -90 : 90) : e.key === ',' || e.key === '<' ? (e.shiftKey ? -45 : -15) : e.key === '.' || e.key === '>' ? (e.shiftKey ? 45 : 15) : 0;
+      if (spin && s.tool === 'place' && s.placing?.what === 'item') {
+        const pl = s.placing;
+        s.set({ placing: { ...pl, over: { ...pl.over, rotation: turn(pl.over?.rotation ?? 0, spin) } } });
+        return;
+      }
       const sel = s.selection;
       if (sel?.type === 'label' && (e.key === 'Delete' || e.key === 'Backspace')) {
         s.updateLayout((l) => { l.labels = l.labels?.filter((x) => x.id !== sel.id); });
@@ -87,8 +95,8 @@ const useKeyboard = () => {
         if (mv[e.key]) {
           e.preventDefault();
           s.updateLayout((l) => { const it = l.items.find((i) => i.id === sel.id); if (it) { it.x += mv[e.key][0]; it.y += mv[e.key][1]; } });
-        } else if (e.key === 'r' || e.key === 'R') {
-          s.updateLayout((l) => { const it = l.items.find((i) => i.id === sel.id); if (it) it.rotation = (it.rotation + (e.shiftKey ? 270 : 90)) % 360; });
+        } else if (spin) {
+          s.updateLayout((l) => { const it = l.items.find((i) => i.id === sel.id); if (it) it.rotation = turn(it.rotation, spin); });
         } else if (e.key === 'Delete' || e.key === 'Backspace') {
           s.updateLayout((l) => { l.items = l.items.filter((i) => i.id !== sel.id); });
           s.set({ selection: null });

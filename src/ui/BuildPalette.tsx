@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { FLOOR_COLOURS, FLOOR_OPTIONS, WALL_COLOURS } from '../model/finishes';
+import { makeItem } from '../model/templates';
+import { thumbnail } from '../three/thumbs';
 import { BATHROOM_TEMPLATES, rampLength, rampNote } from '../model/place';
 import { useStore, type Placing, type Tool } from '../model/store';
 import type { Item, ItemKind } from '../model/types';
@@ -21,6 +24,12 @@ const GROUPS: { name: string; entries: Entry[] }[] = [
       { icon: '✂', label: 'Split', title: 'Split a wall so part of it can move', tool: 'split-wall', plan: true },
       op('door', '🚪', 'Door', 870), op('sliding-door', '⇄', 'Sliding door', 920), op('opening', '⊓', 'Opening', 1000), op('window', '▦', 'Window', 1200),
       { icon: 'T', label: 'Name', title: 'Write a room name on the plan', tool: 'add-label', plan: true },
+    ],
+  },
+  {
+    name: 'Finishes', entries: [
+      { icon: '🖌', label: 'Paint walls', title: 'Paint – click a wall for one side, Shift-click for the whole room', place: { what: 'paint', target: 'wall', label: 'Paint walls' } },
+      { icon: '▦', label: 'Floor', title: 'Floor – click a room, Shift-click for the whole house', place: { what: 'paint', target: 'floor', label: 'Floor' } },
     ],
   },
   {
@@ -76,15 +85,24 @@ export const BuildPalette = () => {
   const gridMm = useStore((s) => s.gridMm);
   const grid3d = useStore((s) => s.grid3d);
   const realistic = useStore((s) => s.realistic);
-  const [open, setOpen] = useState<Record<string, boolean>>({ Building: true, Bathroom: true, Rails: true, Structures: false, Outdoor: false, Decor: false, Furniture: false });
+  const [find, setFind] = useState('');
+  const [paint, setPaint] = useState<{ wall: string; floor: NonNullable<Placing & { what: 'paint' }>['floor']; floorColour?: string }>({ wall: WALL_COLOURS[1], floor: 'timber' });
+  const [open, setOpen] = useState<Record<string, boolean>>({ Building: true, Finishes: false, Bathroom: true, Rails: true, Structures: false, Outdoor: false, Decor: false, Furniture: false });
   const [dialog, setDialog] = useState<'ramp' | 'templates' | null>(null);
   const [collapsed, setCollapsed] = useState(false);
 
-  const isOn = (e: Entry) => ('tool' in e && tool === e.tool) || ('place' in e && tool === 'place' && placing && JSON.stringify(placing) === JSON.stringify(e.place));
+  const isOn = (e: Entry) => ('tool' in e && tool === e.tool) || ('place' in e && tool === 'place' && !!placing && (
+    e.place.what === 'paint' ? placing.what === 'paint' && placing.target === e.place.target : JSON.stringify(placing) === JSON.stringify(e.place)));
+  const paintPlacing = (target: 'wall' | 'floor', p = paint): Placing => target === 'wall'
+    ? { what: 'paint', target, colour: p.wall, label: 'Paint walls' }
+    : { what: 'paint', target, floor: p.floor, colour: p.floorColour, label: 'Floor' };
+  const setPaintChoice = (p: typeof paint) => { setPaint(p); if (placing?.what === 'paint') set({ placing: paintPlacing(placing.target, p) }); };
+  const q = find.trim().toLowerCase();
+  const groups = q ? GROUPS.map((g) => ({ ...g, entries: g.entries.filter((e) => `${e.label} ${e.title} ${g.name}`.toLowerCase().includes(q)) })).filter((g) => g.entries.length) : GROUPS;
   const choose = (e: Entry) => {
     if ('dialog' in e) { setDialog(e.dialog); return; }
     if ('tool' in e) { set({ tool: e.tool, placing: undefined, selection: null, ...(e.plan && viewMode === '3d' ? { viewMode: 'split' as const } : {}) }); return; }
-    set({ tool: 'place', placing: e.place, selection: null });
+    set({ tool: 'place', placing: e.place.what === 'paint' ? paintPlacing(e.place.target) : e.place, selection: null });
   };
 
   if (collapsed) return <button className="palette-open" onClick={() => setCollapsed(false)} title="Show the build tools">🧰 Build</button>;
@@ -94,18 +112,34 @@ export const BuildPalette = () => {
         <button className={tool === 'select' ? 'on' : ''} onClick={() => set({ tool: 'select', placing: undefined })} title="Select and move things">↖ Select</button>
         <button className="palette-hide" onClick={() => setCollapsed(true)} title="Hide the build tools" aria-label="Hide build tools">«</button>
       </div>
-      {GROUPS.map((g) => (
+      <input className="palette-find" type="search" placeholder="Find… (e.g. rail, bed)" value={find} onChange={(e) => setFind(e.target.value)} aria-label="Find a building tool or item" />
+      {groups.map((g) => (
         <div key={g.name} className="palette-group">
           <button className="palette-head" onClick={() => setOpen({ ...open, [g.name]: !open[g.name] })} aria-expanded={open[g.name]}>
             <span>{open[g.name] ? '▾' : '▸'} {g.name}</span><small>{g.entries.length}</small>
           </button>
-          {open[g.name] && (
+          {(open[g.name] || !!q) && (
             <div className="palette-grid">
               {g.entries.map((e) => (
                 <button key={e.label} className={isOn(e) ? 'on' : ''} onClick={() => choose(e)} title={e.title} aria-label={e.title}>
-                  <span className="pi" aria-hidden>{e.icon}</span><span className="pl">{e.label}</span>
+                  <Thumb e={e} realistic={realistic} /><span className="pl">{e.label}</span>
                 </button>
               ))}
+            </div>
+          )}
+          {g.name === 'Finishes' && placing?.what === 'paint' && (open[g.name] || !!q) && (
+            <div className="paint-pick">
+              {placing.target === 'wall' ? (
+                <div className="swatches">{WALL_COLOURS.map((c) => <button key={c} className={`sw ${paint.wall === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setPaintChoice({ ...paint, wall: c })} aria-label={`Colour ${c}`} />)}</div>
+              ) : (
+                <>
+                  <select value={paint.floor} onChange={(e) => setPaintChoice({ ...paint, floor: e.target.value as typeof paint.floor, floorColour: undefined })} aria-label="Floor type">
+                    {FLOOR_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                  </select>
+                  <div className="swatches">{(FLOOR_COLOURS[paint.floor!] ?? []).map((c) => <button key={c} className={`sw ${paint.floorColour === c ? 'on' : ''}`} style={{ background: c }} onClick={() => setPaintChoice({ ...paint, floorColour: c })} aria-label={`Colour ${c}`} />)}</div>
+                </>
+              )}
+              <small>{placing.target === 'wall' ? 'Click a wall: that side. Shift-click: the whole room.' : 'Click a room. Shift-click: the whole house.'}</small>
             </div>
           )}
         </div>
@@ -123,6 +157,20 @@ export const BuildPalette = () => {
       {dialog === 'templates' && <TemplatesDialog onClose={() => setDialog(null)} />}
     </div>
   );
+};
+
+/** The model's picture for an item entry (its icon until the picture is ready, and for tools). */
+const Thumb = ({ e, realistic }: { e: Entry; realistic: boolean }) => {
+  const [src, setSrc] = useState('');
+  const item = 'place' in e && e.place.what === 'item' ? e.place : null;
+  const key = item ? `${item.kind}|${JSON.stringify(item.over ?? {})}` : '';
+  useEffect(() => {
+    if (!item) return;
+    let live = true;
+    thumbnail(key, makeItem(item.kind, 0, 0, 0, item.over), realistic).then((u) => { if (live) setSrc(u); });
+    return () => { live = false; };
+  }, [key, realistic]); // eslint-disable-line react-hooks/exhaustive-deps
+  return src ? <img className="pthumb" src={src} alt="" /> : <span className="pi" aria-hidden>{e.icon}</span>;
 };
 
 const RampDialog = ({ onClose }: { onClose: () => void }) => {

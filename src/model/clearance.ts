@@ -31,7 +31,7 @@ const inside = (p: Vec2, poly: Vec2[]) => {
 };
 
 /** Largest clear circle in a room (searching a 100 mm grid, then refining around the best spot). */
-const biggestCircle = (polys: Vec2[][], r: { x0: number; x1: number; y0: number; y1: number }) => {
+export const biggestCircle = (polys: Vec2[][], r: { x0: number; x1: number; y0: number; y1: number }) => {
   const free = (p: Vec2) => {
     let d = Math.min(p.x - r.x0, r.x1 - p.x, p.y - r.y0, r.y1 - p.y);
     for (const poly of polys) {

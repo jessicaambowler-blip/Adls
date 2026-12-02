@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { cloneLayout, defaultProject } from './templates';
-import type { ActivitySettings, Item, ItemKind, Layout, LayoutKey, Note, Opening, Project } from './types';
+import type { ActivitySettings, Item, ItemKind, Layout, LayoutKey, Note, Opening, Project, FloorFinish } from './types';
 
 export type Selection =
   | { type: 'item'; id: string }
@@ -15,7 +15,8 @@ export type Selection =
 export type Placing =
   | { what: 'item'; kind: ItemKind; over?: Partial<Item>; label: string }
   | { what: 'opening'; kind: Opening['kind']; width?: number; label: string }
-  | { what: 'template'; id: string; label: string };
+  | { what: 'template'; id: string; label: string }
+  | { what: 'paint'; target: 'wall' | 'floor'; colour?: string; floor?: FloorFinish; label: string };
 
 export type CameraPreset = 'overview' | 'top' | 'seated' | 'support' | 'follow' | 'closeup' | 'free';
 export type ViewMode = 'split' | '3d' | 'plan';
