@@ -109,7 +109,8 @@ class Grid {
   isRough(p: Vec2) { const { i, j } = this.cellOf(p); return !!this.rough[j * this.w + i]; }
   clearAt(p: Vec2) { const { i, j } = this.cellOf(p); return this.clearance[j * this.w + i]; }
 
-  astar(from: Vec2, to: Vec2, radius: number, overSteps = true): Vec2[] | null {
+  /** With `partial`, a goal that can't be reached gives the path to the nearest point that can. */
+  astar(from: Vec2, to: Vec2, radius: number, overSteps = true, partial = false): Vec2[] | null {
     const s = this.cellOf(from), g = this.cellOf(to);
     const W = this.w, N = W * this.h;
     const sk = s.j * W + s.i, gk = g.j * W + g.i;
@@ -144,11 +145,20 @@ class Grid {
         if (ng < gScore[nk]) { gScore[nk] = ng; came[nk] = k; f[nk] = ng + h(nk); push(nk); }
       }
     }
-    if (came[gk] === -1 && gk !== sk) return null;
+    let end = gk;
+    if (came[gk] === -1 && gk !== sk) {
+      if (!partial) return null;
+      // stop as close to the goal as the chair can get
+      let best = -1, bd = Infinity;
+      for (let k = 0; k < N; k++) if ((closed[k] || came[k] !== -1) && h(k) < bd) { bd = h(k); best = k; }
+      if (best < 0 || best === sk) return null;
+      end = best;
+    }
     const out: Vec2[] = [];
-    for (let k = gk; k !== -1; k = came[k]) out.push(this.centre(k % W, Math.floor(k / W)));
+    for (let k = end; k !== -1; k = came[k]) out.push(this.centre(k % W, Math.floor(k / W)));
     out.reverse();
-    out[0] = from; out[out.length - 1] = to;
+    out[0] = from;
+    if (end === gk) out[out.length - 1] = to;
     return out;
   }
 
@@ -292,8 +302,21 @@ export const planRoute = (layout: Layout, req: RouteRequest): RouteResult => {
     path = grid.astar(req.start, preGoal, r, overSteps);
     if (path) { status = st; path = alignDoors(layout, simplify(grid, path, r), req.chairLength / 2 + 250, (q) => grid.clearAt(q) >= r); break; }
   }
+  // Too narrow anywhere for this chair: still follow the home's doorways and hallways (and flag where
+  // it doesn't fit) rather than drawing a line through the walls. Only with no way through at all
+  // does it fall back to a straight line.
+  if (!path) for (const r of [Math.max(80, half - 160), 60]) {
+    path = grid.astar(req.start, preGoal, r, true);
+    if (path) { status = 'blocked'; path = alignDoors(layout, simplify(grid, path, r), req.chairLength / 2 + 250, (q) => grid.clearAt(q) >= r); break; }
+  }
+  // can't get there at all: go as far as it can and stop (the problem is reported)
+  let short = false;
+  if (!path) {
+    path = grid.astar(req.start, preGoal, 60, true, true);
+    if (path) { status = 'blocked'; short = true; path = alignDoors(layout, simplify(grid, path, 60), req.chairLength / 2 + 250, (q) => grid.clearAt(q) >= 60); }
+  }
   if (!path) { status = 'blocked'; path = [req.start, preGoal]; }
-  if (approach !== 0) path.push({ x: req.goal.x, y: req.goal.y });
+  if (approach !== 0 && !short) path.push({ x: req.goal.x, y: req.goal.y });
 
   const smooth = chaikin(path, 3);
   // resample every ~40 mm and attach headings

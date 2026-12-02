@@ -12,6 +12,7 @@ const CAMERAS: { value: CameraPreset; label: string; title: string }[] = [
   { value: 'free', label: 'Walk', title: 'Move freely: W A S D or arrow keys to move, Q / E to turn, R / F up and down, Shift to go faster. Drag to look around.' },
 ];
 
+const SPEEDS = [0.5, 1, 2, 4];
 export const Timeline = () => {
   const time = useStore((s) => s.time);
   const playing = useStore((s) => s.playing);
@@ -36,8 +37,8 @@ export const Timeline = () => {
       <div className="tl-row">
         <button className="play" onClick={toggle} aria-label={playing ? 'Pause' : 'Play'}>{playing ? '❚❚' : '▶'}</button>
         <button onClick={() => set({ time: 0, playing: false })} aria-label="Back to start">⏮</button>
-        <button onClick={() => set({ time: Math.max(0, time - 0.5), playing: false })} aria-label="Step back">−½s</button>
-        <button onClick={() => set({ time: Math.min(duration, time + 0.5), playing: false })} aria-label="Step forward">+½s</button>
+        <button onClick={() => set({ time: Math.max(0, time - 0.5), playing: false })} aria-label="Step back half a second" title="Back ½ s">‹</button>
+        <button onClick={() => set({ time: Math.min(duration, time + 0.5), playing: false })} aria-label="Step forward half a second" title="Forward ½ s">›</button>
         <div className="scrub">
           <input
             type="range" min={0} max={duration} step={0.01} value={Math.min(time, duration)}
@@ -53,7 +54,7 @@ export const Timeline = () => {
           </div>
         </div>
         <span className="time">{fmtTime(time)} / {fmtTime(duration)}</span>
-        <Segmented label="Speed" value={String(speed)} onChange={(v) => set({ speed: +v })} options={[{ value: '0.5', label: '½×' }, { value: '1', label: '1×' }, { value: '2', label: '2×' }, { value: '4', label: '4×' }]} />
+        <button className="speed" onClick={() => set({ speed: SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length] })} title="Playback speed (click to change)" aria-label={`Speed ${speed}×`}>{speed === 0.5 ? '½' : speed}×</button>
       </div>
       <div className="tl-row cams">
         <div className="segmented" role="radiogroup" aria-label="View">

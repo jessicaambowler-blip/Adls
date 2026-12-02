@@ -155,7 +155,7 @@ const RoomFinishes = ({ layout }: { layout: Layout }) => {
     const along = w >= d; // beams span the shorter way, about every 1.2 m
     const span = along ? w : d, n = Math.max(1, Math.round(span / 1.2) - 1);
     const beams = timber ? Array.from({ length: n }, (_, i) => -span / 2 + (span * (i + 1)) / (n + 1)) : [];
-    return { key: r.label.id, w, d, cx, cz, floor, ceil, beams, along, lights: r.f.lights, lift: rank(r) * 0.0006 };
+    return { key: r.label.id, w, d, cx, cz, floor, ceil, beams, along, lights: r.f.lights, lift: Math.min(rank(r), 5) * 0.003 };
   }), [rooms]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => parts.forEach((p) => { p.floor?.map?.dispose(); p.floor?.dispose(); p.ceil?.dispose(); }), [parts]);
   const glow = useMemo(() => new THREE.MeshStandardMaterial({ color: '#fffaf0', emissive: '#fff4d6', emissiveIntensity: 1.2 }), []);
@@ -166,12 +166,12 @@ const RoomFinishes = ({ layout }: { layout: Layout }) => {
       {parts.map((p) => (
         <group key={p.key}>
           {p.floor && (
-            <mesh rotation-x={-Math.PI / 2} position={[p.cx, 0.0015 + p.lift, p.cz]} receiveShadow material={p.floor}>
+            <mesh rotation-x={-Math.PI / 2} position={[p.cx, 0.004 + p.lift, p.cz]} receiveShadow material={p.floor}>
               <planeGeometry args={[p.w, p.d]} />
             </mesh>
           )}
           {p.ceil && (
-            <mesh rotation-x={Math.PI / 2} position={[p.cx, H - 0.002 - p.lift, p.cz]} material={p.ceil}>
+            <mesh rotation-x={Math.PI / 2} position={[p.cx, H - 0.006 - p.lift, p.cz]} material={p.ceil}>
               <planeGeometry args={[p.w, p.d]} />
             </mesh>
           )}
@@ -200,7 +200,7 @@ const RoomFinishes = ({ layout }: { layout: Layout }) => {
             return (
               <group key={p.key}>
                 {Array.from({ length: nx * nz }, (_, i) => (
-                  <mesh key={i} rotation-x={Math.PI / 2} position={[p.cx - p.w / 2 + (p.w * ((i % nx) + 0.5)) / nx, H - 0.004, p.cz - p.d / 2 + (p.d * (Math.floor(i / nx) + 0.5)) / nz]} material={glow}>
+                  <mesh key={i} rotation-x={Math.PI / 2} position={[p.cx - p.w / 2 + (p.w * ((i % nx) + 0.5)) / nx, H - 0.026, p.cz - p.d / 2 + (p.d * (Math.floor(i / nx) + 0.5)) / nz]} material={glow}>
                     <circleGeometry args={[0.045, 20]} />
                   </mesh>
                 ))}
@@ -236,7 +236,7 @@ const Floor = ({ layout }: { layout: Layout }) => {
         <planeGeometry args={[w + 0.2, d + 0.2]} />
       </mesh>
       {/* surrounding ground (outside the house), at the ground level: grass out to the horizon */}
-      <mesh rotation-x={-Math.PI / 2} position={[(all.minX + all.maxX) / 2000, gy - 0.003, (all.minY + all.maxY) / 2000]} receiveShadow material={groundMat}>
+      <mesh rotation-x={-Math.PI / 2} position={[(all.minX + all.maxX) / 2000, gy - 0.01, (all.minY + all.maxY) / 2000]} receiveShadow material={groundMat}>
         <planeGeometry args={[GROUND, GROUND]} />
       </mesh>
       {/* the house's slab edge when the floor sits above the ground */}
@@ -262,7 +262,7 @@ const ClearanceRings = ({ layoutKey }: { layoutKey: LayoutKey }) => {
     <group>
       {checks.map((c, i) => {
         if (c.kind === 'turn') {
-          const pts = Array.from({ length: 65 }, (_, k) => { const a = (k / 64) * Math.PI * 2; return [c.at.x / 1000 + Math.cos(a) * c.need / 2000, 0.014, c.at.y / 1000 + Math.sin(a) * c.need / 2000] as [number, number, number]; });
+          const pts = Array.from({ length: 65 }, (_, k) => { const a = (k / 64) * Math.PI * 2; return [c.at.x / 1000 + Math.cos(a) * c.need / 2000, 0.032, c.at.y / 1000 + Math.sin(a) * c.need / 2000] as [number, number, number]; });
           return <Line key={i} points={pts} color={col[c.status]} lineWidth={c.status === 'ok' ? 1.5 : 2.5} dashed dashSize={0.1} gapSize={0.07} transparent opacity={c.status === 'ok' ? 0.5 : 0.9} />;
         }
         if (c.status === 'ok') return null;
@@ -284,7 +284,7 @@ const FloorGrid = ({ layout }: { layout: Layout }) => {
   if (!on) return null;
   return (
     <Grid
-      position={[Math.floor(b.minX / 1000), 0.004, Math.floor(b.minY / 1000)]}
+      position={[Math.floor(b.minX / 1000), 0.022, Math.floor(b.minY / 1000)]}
       args={[60, 60]} cellSize={0.1} cellThickness={0.4} cellColor="#d3dae2" sectionSize={1} sectionThickness={0.9} sectionColor="#7aa3dc"
       fadeDistance={28} fadeStrength={1.5} infiniteGrid followCamera={false}
     />
@@ -370,7 +370,7 @@ const Drag3d = () => {
 const SelectionBox = ({ item }: { item: Item }) => {
   const pts = useMemo(() => {
     const hw = item.w / 2000 + 0.03, hd = item.d / 2000 + 0.03;
-    return [[-hw, 0.012, -hd], [hw, 0.012, -hd], [hw, 0.012, hd], [-hw, 0.012, hd], [-hw, 0.012, -hd]] as [number, number, number][];
+    return [[-hw, 0.03, -hd], [hw, 0.03, -hd], [hw, 0.03, hd], [-hw, 0.03, hd], [-hw, 0.03, -hd]] as [number, number, number][];
   }, [item.w, item.d]);
   return <Line points={pts} color="#ff8a00" lineWidth={3} />;
 };
@@ -586,7 +586,7 @@ const RouteOverlay = ({ built, settings }: { built: BuiltActivity; settings: Act
   const nearKey = useStore((s) => (route?.contacts ?? []).map((c, i) => (Math.abs(s.time - c.t) < 2.5 ? i : -1)).filter((i) => i >= 0).join(','));
   const near = nearKey ? nearKey.split(',').map(Number) : [];
   const C = chairOf(settings);
-  const line = useMemo(() => (route ? route.samples.filter((_, i) => i % 3 === 0).map((s) => [s.x / 1000, 0.015, s.y / 1000] as [number, number, number]) : []), [route]);
+  const line = useMemo(() => (route ? route.samples.filter((_, i) => i % 3 === 0).map((s) => [s.x / 1000, 0.036, s.y / 1000] as [number, number, number]) : []), [route]);
   const prints = useMemo(() => {
     if (!route || !settings.showSweptPath) return [];
     const out: { pts: [number, number, number][]; hit: boolean }[] = [];
@@ -595,7 +595,7 @@ const RouteOverlay = ({ built, settings }: { built: BuiltActivity; settings: Act
       if (s.dist - last < 220 && s !== route.samples[route.samples.length - 1]) continue;
       last = s.dist;
       const fp = chairFootprint(s, C.width, C.length);
-      out.push({ pts: [...fp, fp[0]].map((p) => [p.x / 1000, 0.01, p.y / 1000]), hit: !!s.hit });
+      out.push({ pts: [...fp, fp[0]].map((p) => [p.x / 1000, 0.03, p.y / 1000]), hit: !!s.hit });
     }
     return out;
   }, [route, settings.showSweptPath, C.width, C.length]);
@@ -606,7 +606,7 @@ const RouteOverlay = ({ built, settings }: { built: BuiltActivity; settings: Act
       {prints.map((p, i) => <Line key={i} points={p.pts} color={p.hit ? '#e53935' : '#1e88e5'} transparent opacity={p.hit ? 0.55 : 0.22} lineWidth={p.hit ? 2 : 1} />)}
       <ChairOverlap route={route} width={C.width} length={C.length} />
       {route.contacts.map((c, i) => (
-        <group key={i} position={[c.at.x / 1000, 0.02, c.at.y / 1000]}>
+        <group key={i} position={[c.at.x / 1000, 0.04, c.at.y / 1000]}>
           <mesh rotation-x={-Math.PI / 2}>
             <ringGeometry args={[0.22, 0.28, 40]} />
             <meshBasicMaterial color="#e53935" transparent opacity={0.85} />
@@ -923,7 +923,7 @@ export const Scene3D = ({ layoutKey, label }: { layoutKey: LayoutKey; label?: st
         shadows={{ type: THREE.PCFSoftShadowMap }}
         dpr={hq ? [1, 2] : [1, 1.25]}
         gl={{ antialias: !hq, toneMapping: THREE.ACESFilmicToneMapping, toneMappingExposure: 1.05, preserveDrawingBuffer: true }}
-        camera={{ fov: 50, near: 0.05, far: 100, position: [-3, 6, 8] }}
+        camera={{ fov: 50, near: 0.1, far: 220, position: [-3, 6, 8] }}
         onPointerMissed={() => clear({ selection: null })}
       >
         <KeepFresh />

@@ -76,7 +76,7 @@ export const BuildPalette = () => {
   const gridMm = useStore((s) => s.gridMm);
   const grid3d = useStore((s) => s.grid3d);
   const realistic = useStore((s) => s.realistic);
-  const [open, setOpen] = useState<Record<string, boolean>>({ Building: true, Bathroom: true, Rails: true, Structures: true, Outdoor: false, Decor: false, Furniture: false });
+  const [open, setOpen] = useState<Record<string, boolean>>({ Building: true, Bathroom: true, Rails: true, Structures: false, Outdoor: false, Decor: false, Furniture: false });
   const [dialog, setDialog] = useState<'ramp' | 'templates' | null>(null);
   const [collapsed, setCollapsed] = useState(false);
 

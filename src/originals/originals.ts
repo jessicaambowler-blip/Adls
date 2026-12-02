@@ -39,7 +39,7 @@ export interface PersonSpec {
   /** skin colour (placeholder until the original textures are exported) */
   skin?: string;
   /** hair colour and style (the app makes the hair; the original grooms stay in Unreal) */
-  hair?: { colour: string; nape: number; volume: number; bun?: boolean };
+  hair?: { colour: string; style: 'updo' | 'short' };
   /** world transform of the person's Body component over time */
   track: Track;
 }

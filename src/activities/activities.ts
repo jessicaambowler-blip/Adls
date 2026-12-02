@@ -162,7 +162,7 @@ const frameOf = (c: { x: number; y: number; heading: number }): Frame2 => ({ x: 
 // Persona 2's recording: seated idle movement used while she drives, and the hoist transfer.
 // her own driving (upright, hand on the joystick); 32–48 s and 78–94 s she leans forward ~20–30°
 const SEAT_LOOP: [number, number] = [6, 28];
-const HOIST_FROM = 150, HOIST_LIFT = 158, HOIST_DOWN = 188, HOIST_TO = 215;
+export const HOIST_FROM = 150, HOIST_LIFT = 158, HOIST_DOWN = 188, HOIST_TO = 215;
 const loopTau = (t: number) => {
   const [a, b] = SEAT_LOOP, L = b - a;
   const u = ((t % (2 * L)) + 2 * L) % (2 * L);

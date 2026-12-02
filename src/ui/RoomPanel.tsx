@@ -408,7 +408,8 @@ export const RoomPanel = () => {
       {selection?.type === 'label' && <LabelInspector id={selection.id} />}
       {(selection?.type === 'start' || selection?.type === 'end') && <MarkerInspector which={selection.type} />}
 
-      <Section title="1. Start with a room" open={!selection}>
+      {!selection && layout.walls.length > 0 && <p className="hint big">Click a wall, door or item in the plan or 3D to change it, or pick something from the build tools and click to place it.</p>}
+      <Section title="1. Start with a room" open={!selection && !layout.walls.length}>
         <button className="primary wide" onClick={loadHouse}>Load the demo house (existing and proposed)</button>
         <div className="tiles">
           {TEMPLATES.map((t) => <button key={t.id} className="tile" onClick={() => applyTemplate(t.make)}>{t.label}</button>)}
@@ -423,7 +424,7 @@ export const RoomPanel = () => {
         </div>
       </Section>
 
-      <Section title="2. Use a floor plan" open={!selection}>
+      <Section title="2. Use a floor plan" open={!selection && !layout.walls.length}>
         <input ref={planInput} type="file" accept="image/*,.pdf" hidden onChange={(e) => { onPlanFile(e.target.files?.[0]); e.target.value = ''; }} />
         {!layout.background ? (
           <>

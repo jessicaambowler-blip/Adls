@@ -475,7 +475,9 @@ const SURFACE_PHOTO: Record<string, Photo> = { lawn: 'grass', pavers: 'pavers', 
 const surface: Builder = (w, d, _h, it) => {
   const kind = it.surface ?? 'lawn';
   const m = photoMaterial(SURFACE_PHOTO[kind] ?? 'grass', w, d, { roughness: kind === 'concrete' || kind === 'pavers' ? 0.8 : 1, normal: kind === 'lawn' ? 1 : 0.8 });
-  const g = G(mesh(new THREE.BoxGeometry(w, 0.02, d), m, [0, 0.01 + (kind === 'lawn' ? 0 : 0.003), 0]));
+  // lawn lowest, paths and paving clearly above it, so overlapping surfaces never flicker
+  const lift = kind === 'lawn' ? 0 : kind === 'gravel' ? 0.008 : 0.014;
+  const g = G(mesh(new THREE.BoxGeometry(w, 0.02, d), m, [0, 0.01 + lift, 0]));
   g.traverse((o) => { o.castShadow = false; });
   return g;
 };

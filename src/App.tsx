@@ -128,7 +128,7 @@ const TopBar = () => {
           { value: 'proposed', label: <><i className="dot proposed" />Proposed</> },
         ]} />
         <button className={s.compare ? 'on' : ''} onClick={() => s.set({ compare: !s.compare })} title="Show existing and proposed side by side">⇆ Compare</button>
-        <button onClick={async () => { if (await ask('Copy the existing layout into “Proposed”, replacing what is there? You can undo this.', 'Copy to proposed')) s.copyExistingToProposed(); }} title="Start the proposed layout from the existing one">Copy existing → proposed</button>
+        {s.activeLayout === 'proposed' && !s.compare && <button onClick={async () => { if (await ask('Copy the existing layout into “Proposed”, replacing what is there? You can undo this.', 'Copy to proposed')) s.copyExistingToProposed(); }} title="Start the proposed layout from the existing one">Copy from existing</button>}
       </div>
       <div className="right">
         <Segmented<ViewMode> label="View" value={s.viewMode} onChange={(v) => s.set({ viewMode: v })} options={[{ value: 'plan', label: 'Plan' }, { value: 'split', label: 'Both' }, { value: '3d', label: '3D' }]} />
@@ -199,8 +199,8 @@ export default function App() {
       <main className="main">
         <Sidebar />
         <section className="workspace">
-          {panel === 'room' && <BuildPalette />}
           <div className={`views ${compare ? 'compare' : 'single'} mode-${viewMode} ${panel === 'room' ? 'with-palette' : ''}`}>
+            {panel === 'room' && <BuildPalette />}
             {compare ? (
               <>
                 <Column k="existing" mode={viewMode} labelled />

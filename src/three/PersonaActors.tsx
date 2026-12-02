@@ -2,7 +2,7 @@ import { CHAIRS, chairOf } from '../model/catalogue';
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
-import { P2_ID, type Anchor, type BodyState, type BuiltActivity, type Mix, type Src } from '../activities/activities';
+import { HOIST_DOWN, HOIST_LIFT, P2_ID, type Anchor, type BodyState, type BuiltActivity, type Mix, type Src } from '../activities/activities';
 import { BONES, getOriginal, sampleTrack, type AnimData, type LoadedOriginal, type PersonSpec } from '../originals/originals';
 import { useStore } from '../model/store';
 import type { ActivitySettings, Layout } from '../model/types';
@@ -32,6 +32,23 @@ const makeBody = async (spec: PersonSpec, base: string): Promise<Body> => {
   const rig = await buildPerson(spec, base, root);
   const rt = makeRetarget(rig);
   return { rig, rt, root, restRoot: rig.bones.root.position.clone(), restPelvis: rig.bones.pelvis.position.clone() };
+};
+
+const _v = new THREE.Vector3(), _m = new THREE.Matrix4(), _p = new THREE.Matrix4(), _t = new THREE.Matrix4(), _b = new THREE.Box3();
+const boxes = new WeakMap<THREE.Object3D, THREE.Box3>();
+/** The hoist's extent in its own space (it is placed with its matrix). */
+const hoistBox = (h: THREE.Group) => {
+  let b = boxes.get(h);
+  if (!b) {
+    const m = h.matrix.clone();
+    h.matrix.identity(); h.updateMatrixWorld(true);
+    b = new THREE.Box3().setFromObject(h);
+    // the matrix is relative to the parent: take the parent out
+    if (h.parent) b.applyMatrix4(_p.copy(h.parent.matrixWorld).invert());
+    h.matrix.copy(m); h.updateMatrixWorld(true);
+    boxes.set(h, b);
+  }
+  return b;
 };
 
 const buildCast = async (o: LoadedOriginal, withCarer: boolean): Promise<Cast> => {
@@ -180,6 +197,28 @@ export const PersonaActors = ({ built, settings, live, layout }: { built: BuiltA
       if (hm && hm.a.kind === 'clip') {
         const hp = sc.props.find((p) => p.file)!;
         cast.hoist.matrix.copy(anchorMatrix(hm.a.anchor).multiply(recordingSpace(o)).multiply(ueMatrix(sampleTrack(hp.track, hm.a.tau), hp.scale ?? 1)));
+        // The bar in the recording is only roughly tracked. While she hangs in the sling it is kept
+        // straight above her; otherwise it is kept clear of her head (easing off as it moves away).
+        const head = cast.person.rig.head;
+        const par = cast.hoist.parent;
+        if (head && par) {
+          head.updateWorldMatrix(true, false);
+          head.getWorldPosition(_v);
+          const world = _m.multiplyMatrices(par.matrixWorld, cast.hoist.matrix);
+          const box = _b.copy(hoistBox(cast.hoist)).applyMatrix4(world);
+          const tau = hm.a.tau;
+          const sm = THREE.MathUtils.smoothstep;
+          const hang = sm(tau, HOIST_LIFT - 3, HOIST_LIFT) * (1 - sm(tau, HOIST_DOWN, HOIST_DOWN + 4));
+          const cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+          const dx = Math.max(box.min.x - _v.x, 0, _v.x - box.max.x), dz = Math.max(box.min.z - _v.z, 0, _v.z - box.max.z);
+          const near = Math.max(hang, THREE.MathUtils.clamp(1 - Math.hypot(dx, dz) / 0.15, 0, 1));
+          const up = THREE.MathUtils.lerp(near * Math.max(0, _v.y + 0.24 - box.min.y), _v.y + 0.32 - box.min.y, hang);
+          if (up !== 0 || hang > 0) {
+            // move in world space, then back into the parent's space
+            world.premultiply(_t.makeTranslation((_v.x - cx) * hang, up, (_v.z - cz) * hang));
+            cast.hoist.matrix.copy(_p.copy(par.matrixWorld).invert().multiply(world));
+          }
+        }
         cast.hoist.matrixWorldNeedsUpdate = true;
       }
     }

@@ -71,3 +71,8 @@ Surface textures from ambientCG (CC0): Grass004, Bricks105, PavingStones128, Con
 WoodFloor064, Tiles107, Carpet016, Planks037A – https://ambientcg.com. Sky: "Kloofendal 48d Partly
 Cloudy (Pure Sky)" by Greg Zaal, Poly Haven (CC0) – https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky.
 All resized for this app.
+
+Hair (src/assets/hair): "Pocolov Hair 09" (updo.glb) and "Pocolov Hair 10" (short.glb) by pocolov,
+CC BY 4.0 – https://sketchfab.com/3d-models/51535548ce284623b6fb60b1200ce74f and
+https://sketchfab.com/3d-models/0a8cb4e4b6db44109f956ed48b3070f1. Reference head removed, textures
+resized, compressed; recoloured and fitted to each MetaHuman's head in the app.
